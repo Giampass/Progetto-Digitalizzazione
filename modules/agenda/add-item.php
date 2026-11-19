@@ -77,6 +77,12 @@ function e($value) {
                 </div>
             </div>
 
+            <?php if (isset($_GET['success'])): ?>
+                <div class="alert-success">
+                    Attività salvata correttamente!
+                </div>
+            <?php endif; ?>
+
             <div class="form-container">
 
                 <form action="save-item.php" method="POST">

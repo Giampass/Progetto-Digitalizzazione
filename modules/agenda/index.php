@@ -114,6 +114,7 @@ function agendaStatusLabel($status) {
                             <th>Attività</th>
                             <th>Completate</th>
                             <th>Stato</th>
+                            <th>Azioni</th>
                         </tr>
                     </thead>
 
@@ -171,6 +172,12 @@ function agendaStatusLabel($status) {
                                         ) ?>
                                     </span>
                                 </td>
+                                <td>
+                                    <a href="view.php?id=<?= (int)$list['id'] ?>"
+                                       class="btn btn-primary">
+                                        Visualizza
+                                    </a>
+                                </td>
 
                             </tr>
 
@@ -179,7 +186,7 @@ function agendaStatusLabel($status) {
                     <?php else: ?>
 
                         <tr>
-                            <td colspan="7" class="empty-state">
+                            <td colspan="8" class="empty-state">
 
                                 <div class="empty-state-content">
 
