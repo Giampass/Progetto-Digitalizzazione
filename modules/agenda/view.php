@@ -119,6 +119,18 @@ $technician = $agendaList['current_technician']
 
         <section class="content">
 
+            <?php if (isset($_GET['deleted'])): ?>
+                <div class="alert-success">
+                    Attività eliminata correttamente!
+                </div>
+            <?php endif; ?>
+
+            <?php if (isset($_GET['updated'])): ?>
+                <div class="alert-success">
+                    Attività modificata correttamente!
+                </div>
+            <?php endif; ?>
+
             <!-- Informazioni lista -->
 
             <div class="agenda-detail-header">
@@ -314,7 +326,42 @@ $technician = $agendaList['current_technician']
 
 
                                 <div class="agenda-item-actions">
-                                                                    
+
+
+                                    <?php if ($item['status'] === 'pending'): ?>
+
+                                        <form action="complete-item.php" method="POST">
+
+                                            <input type="hidden" name="id"
+                                                value="<?= (int)$item['id'] ?>">
+
+                                            <input type="hidden" name="list_id"
+                                                value="<?= (int)$agendaList['id'] ?>">
+
+                                            <button type="submit" class="btn btn-success">
+                                                ✓ Completa attività
+                                            </button>
+
+                                        </form>
+
+                                    <?php else: ?>
+
+                                        <form action="reopen-item.php" method="POST">
+
+                                            <input type="hidden" name="id"
+                                                value="<?= (int)$item['id'] ?>">
+
+                                            <input type="hidden" name="list_id"
+                                                value="<?= (int)$agendaList['id'] ?>">
+
+                                            <button type="submit" class="btn btn-warning">
+                                                ↺ Riapri attività
+                                            </button>
+
+                                        </form>
+
+                                    <?php endif; ?>
+                                   
                                     <a href="edit-item.php?id=<?= (int)$item['id'] ?>"
                                        class="btn btn-secondary">
                                         Modifica
