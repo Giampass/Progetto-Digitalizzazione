@@ -1,28 +1,59 @@
 
 <?php
+
 require_once '../../config/database.php';
 require_once '../../includes/technician.php';
 
-// Verifica che il form sia stato inviato
+// Verifica il metodo POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: index.php');
     exit;
+}
+
+// Verifica CSRF
+$csrfToken = $_POST['csrf_token'] ?? '';
+
+if (
+    empty($_SESSION['csrf_agenda']) ||
+    !hash_equals($_SESSION['csrf_agenda'], $csrfToken)
+) {
+    die('Richiesta non valida. Aggiorna la pagina e riprova.');
 }
 
 // Recupera i dati
 $listId = (int)($_POST['agenda_list_id'] ?? 0);
 $clientId = (int)($_POST['client_id'] ?? 0);
 $printerId = (int)($_POST['printer_id'] ?? 0);
+
 $taskDescription = trim($_POST['task_description'] ?? '');
 
-// Validazione dati
-if ($listId <= 0 || $clientId <= 0 || $taskDescription === '') {
+$saveAction = $_POST['save_action'] ?? 'add_another';
+
+// Tipi di attività consentiti
+$allowedTasks = [
+    'Consegna',
+    'Assistenza',
+    'Configurazione',
+    'Consegna Macchina'
+];
+
+if (!in_array($taskDescription, $allowedTasks, true)) {
+    die('Seleziona un tipo di attività valido.');
+}
+
+// Verifica azione
+if (!in_array($saveAction, ['add_another', 'back_to_list'], true)) {
+    $saveAction = 'add_another';
+}
+
+// Validazione
+if ($listId <= 0 || $clientId <= 0) {
     die('Dati attività non validi.');
 }
 
-// Verifica che la lista esista
+// Verifica lista
 $stmt = $pdo->prepare("
-    SELECT id
+    SELECT id, status
     FROM agenda_lists
     WHERE id = ?
 ");
@@ -34,7 +65,11 @@ if (!$agendaList) {
     die('Lista attività non trovata.');
 }
 
-// Recupera i dati del cliente
+if ($agendaList['status'] === 'cancelled') {
+    die('Non puoi aggiungere attività a una lista annullata.');
+}
+
+// Recupera cliente
 $stmt = $pdo->prepare("
     SELECT
         id,
@@ -46,15 +81,15 @@ $stmt = $pdo->prepare("
     FROM clients
     WHERE id = ?
 ");
-$stmt->execute([$clientId]);
 
+$stmt->execute([$clientId]);
 $client = $stmt->fetch();
 
 if (!$client) {
     die('Cliente non trovato.');
 }
 
-// Recupera la stampante, se selezionata
+// Recupera stampante
 $printer = null;
 
 if ($printerId > 0) {
@@ -72,7 +107,6 @@ if ($printerId > 0) {
     ");
 
     $stmt->execute([$printerId, $clientId]);
-
     $printer = $stmt->fetch();
 
     if (!$printer) {
@@ -80,54 +114,85 @@ if ($printerId > 0) {
     }
 }
 
-// Recupera il prossimo ordine della lista
+// Recupera prossimo ordine
 $stmt = $pdo->prepare("
     SELECT COALESCE(MAX(sort_order), 0) + 1
     FROM agenda_items
     WHERE agenda_list_id = ?
 ");
-$stmt->execute([$listId]);
 
+$stmt->execute([$listId]);
 $sortOrder = (int)$stmt->fetchColumn();
 
-// Salva l'attività
-$stmt = $pdo->prepare("
-    INSERT INTO agenda_items (
-        agenda_list_id,
-        client_id,
-        printer_id,
-        client_name,
-        client_address,
-        client_city,
-        client_province,
-        client_phone,
-        printer_brand,
-        printer_model,
-        printer_serial,
-        task_description,
-        sort_order
-    )
-    VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-    )
-");
+// Salva attività
+try {
 
-$stmt->execute([
-    $listId,
-    $client['id'],
-    $printer ? $printer['id'] : null,
-    $client['company_name'],
-    $client['address'],
-    $client['city'],
-    $client['province'],
-    $client['phone'],
-    $printer ? $printer['brand'] : null,
-    $printer ? $printer['model'] : null,
-    $printer ? $printer['serial_number'] : null,
-    $taskDescription,
-    $sortOrder
-]);
+    $stmt = $pdo->prepare("
+        INSERT INTO agenda_items (
+            agenda_list_id,
+            client_id,
+            printer_id,
+            client_name,
+            client_address,
+            client_city,
+            client_province,
+            client_phone,
+            printer_brand,
+            printer_model,
+            printer_serial,
+            task_description,
+            sort_order
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ");
 
-// Torna al form per aggiungere altre attività
-header('Location: add-item.php?list_id=' . $listId . '&success=1');
-exit;
+    $stmt->execute([
+        $listId,
+        $client['id'],
+        $printer ? $printer['id'] : null,
+        $client['company_name'],
+        $client['address'],
+        $client['city'],
+        $client['province'],
+        $client['phone'],
+        $printer ? $printer['brand'] : null,
+        $printer ? $printer['model'] : null,
+        $printer ? $printer['serial_number'] : null,
+        $taskDescription,
+        $sortOrder
+    ]);
+
+    // Aggiorna lo stato della lista se necessario
+    $stmt = $pdo->prepare("
+        UPDATE agenda_lists
+        SET status = 'planned'
+        WHERE id = ?
+        AND status = 'completed'
+    ");
+
+    $stmt->execute([$listId]);
+
+    // Reindirizzamento
+    if ($saveAction === 'add_another') {
+
+        header(
+            'Location: add-item.php?list_id=' .
+            $listId . '&success=1'
+        );
+
+    } else {
+
+        header(
+            'Location: view.php?id=' .
+            $listId . '&success=1'
+        );
+    }
+
+    exit;
+
+} catch (PDOException $e) {
+
+    error_log($e->getMessage());
+
+    die('Errore durante il salvataggio dell’attività.');
+}

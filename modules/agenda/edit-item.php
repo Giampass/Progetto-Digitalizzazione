@@ -3,286 +3,72 @@
 require_once '../../config/database.php';
 require_once '../../includes/technician.php';
 
-$itemId = (int)($_GET['id'] ?? 0);
-
-if ($itemId <= 0) {
-    die('Attività non valida.');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: index.php');
+    exit;
 }
 
-// Recupera l'attività
-$stmt = $pdo->prepare("
-    SELECT *
-    FROM agenda_items
-    WHERE id = ?
-");
-$stmt->execute([$itemId]);
+$listId = (int)($_POST['id'] ?? 0);
+$title = trim($_POST['title'] ?? '');
+$listDate = $_POST['list_date'] ?? '';
+$technicianId = (int)($_POST['technician_id'] ?? 0);
 
-$item = $stmt->fetch();
-
-if (!$item) {
-    die('Attività non trovata.');
+if ($listId <= 0 || $listDate === '' || $technicianId <= 0) {
+    die('Dati lista non validi.');
 }
 
-$listId = (int)$item['agenda_list_id'];
+// Verifica la data
+$date = DateTime::createFromFormat('Y-m-d', $listDate);
 
-// Recupera la lista
+if (!$date || $date->format('Y-m-d') !== $listDate) {
+    die('Data non valida.');
+}
+
+// Verifica che la lista esista
 $stmt = $pdo->prepare("
-    SELECT *
+    SELECT id
     FROM agenda_lists
     WHERE id = ?
 ");
 $stmt->execute([$listId]);
 
-$agendaList = $stmt->fetch();
-
-if (!$agendaList) {
+if (!$stmt->fetch()) {
     die('Lista attività non trovata.');
 }
 
-// Recupera clienti
-$stmt = $pdo->query("
-    SELECT id, company_name, address, city, province, phone
-    FROM clients
-    ORDER BY company_name ASC
+// Recupera il tecnico attivo
+$stmt = $pdo->prepare("
+    SELECT id, name
+    FROM technicians
+    WHERE id = ?
+    AND active = 1
 ");
-$clients = $stmt->fetchAll();
+$stmt->execute([$technicianId]);
 
-// Recupera stampanti
-$stmt = $pdo->query("
-    SELECT id, client_id, brand, model, serial_number
-    FROM printers
-    ORDER BY brand, model
-");
-$printers = $stmt->fetchAll();
+$technician = $stmt->fetch();
 
-function e($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
-}
-?>
-
-<!DOCTYPE html>
-<html lang="it">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Modifica attività | SELCOCOPY</title>
-
-    <link rel="stylesheet" href="../../assets/css/style.css">
-</head>
-
-<body>
-
-<div class="app-container">
-
-    <?php include '../../includes/sidebar.php'; ?>
-
-    <main class="main-content">
-
-        <header class="topbar">
-            <div>
-                <h1>Modifica attività</h1>
-                <p>
-                    <?= e($agendaList['title'] ?: 'Lista #' . $listId) ?>
-                </p>
-            </div>
-
-            <div class="date">
-                <?= date('d/m/Y') ?>
-            </div>
-        </header>
-
-        <section class="content">
-
-            <div class="section-header">
-                <div>
-                    <h2>Modifica visita</h2>
-                    <p>Modifica i dati dell'attività programmata.</p>
-                </div>
-            </div>
-
-            <div class="form-container">
-
-                <form action="update-item.php" method="POST">
-
-                    <input type="hidden" name="id"
-                           value="<?= (int)$item['id'] ?>">
-
-                    <input type="hidden" name="agenda_list_id"
-                           value="<?= $listId ?>">
-
-                    <div class="form-group">
-
-                        <label for="client_id">Cliente *</label>
-
-                        <select name="client_id" id="client_id" required>
-
-                            <option value="">Seleziona un cliente</option>
-
-                            <?php foreach ($clients as $client): ?>
-
-                                <option
-                                    value="<?= (int)$client['id'] ?>"
-                                    data-address="<?= e($client['address']) ?>"
-                                    data-city="<?= e($client['city']) ?>"
-                                    data-province="<?= e($client['province']) ?>"
-                                    data-phone="<?= e($client['phone']) ?>"
-                                    <?= (int)$client['id'] === (int)$item['client_id'] ? 'selected' : '' ?>
-                                >
-                                    <?= e($client['company_name']) ?>
-                                </option>
-
-                            <?php endforeach; ?>
-
-                        </select>
-
-                    </div>
-
-                    <div class="form-group">
-
-                        <label for="printer_id">Stampante</label>
-
-                        <select name="printer_id" id="printer_id">
-
-                            <option value="">Nessuna stampante selezionata</option>
-
-                            <?php foreach ($printers as $printer): ?>
-
-                                <option
-                                    value="<?= (int)$printer['id'] ?>"
-                                    data-client="<?= (int)$printer['client_id'] ?>"
-                                    <?= (int)$printer['id'] === (int)$item['printer_id'] ? 'selected' : '' ?>
-                                >
-                                    <?= e($printer['brand'] . ' ' .
-                                        $printer['model'] . ' - ' .
-                                        $printer['serial_number']) ?>
-                                </option>
-
-                            <?php endforeach; ?>
-
-                        </select>
-
-                        <small>Seleziona prima un cliente.</small>
-
-                    </div>
-
-                    <h3>Dati del cliente</h3>
-
-                    <div class="form-grid">
-
-                        <div class="form-group">
-                            <label>Indirizzo</label>
-                            <input type="text" id="client_address" readonly>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Città</label>
-                            <input type="text" id="client_city" readonly>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Provincia</label>
-                            <input type="text" id="client_province" readonly>
-                        </div>
-
-                        <div class="form-group">
-                            <label>Telefono</label>
-                            <input type="text" id="client_phone" readonly>
-                        </div>
-
-                    </div>
-
-                    <div class="form-group">
-
-                        <label for="task_description">
-                            Descrizione attività *
-                        </label>
-
-                        <textarea
-                            name="task_description"
-                            id="task_description"
-                            rows="5"
-                            required
-                        ><?= e($item['task_description']) ?></textarea>
-
-                    </div>
-
-                    <div class="form-actions">
-
-                        <a href="view.php?id=<?= $listId ?>"
-                           class="btn btn-secondary">
-                            Annulla
-                        </a>
-
-                        <button type="submit" class="btn btn-primary">
-                            Salva modifiche
-                        </button>
-
-                    </div>
-
-                </form>
-
-            </div>
-
-        </section>
-
-    </main>
-
-</div>
-
-<script>
-const clientSelect = document.getElementById('client_id');
-const printerSelect = document.getElementById('printer_id');
-
-const initialPrinterId = <?= (int)$item['printer_id'] ?>;
-
-function updateClientData() {
-
-    const selected = clientSelect.options[clientSelect.selectedIndex];
-
-    document.getElementById('client_address').value =
-        selected.dataset.address || '';
-
-    document.getElementById('client_city').value =
-        selected.dataset.city || '';
-
-    document.getElementById('client_province').value =
-        selected.dataset.province || '';
-
-    document.getElementById('client_phone').value =
-        selected.dataset.phone || '';
-
-    const clientId = clientSelect.value;
-
-    Array.from(printerSelect.options).forEach(option => {
-
-        if (option.value === '') {
-            option.hidden = false;
-            return;
-        }
-
-        option.hidden = option.dataset.client !== clientId;
-    });
-
-    // Se la stampante corrente appartiene al cliente selezionato,
-    // la mantiene selezionata.
-    if (
-        initialPrinterId &&
-        printerSelect.querySelector(
-            'option[value="' + initialPrinterId + '"]'
-        )?.dataset.client === clientId
-    ) {
-        printerSelect.value = initialPrinterId;
-    } else {
-        printerSelect.value = '';
-    }
+if (!$technician) {
+    die('Tecnico non valido o non attivo.');
 }
 
-clientSelect.addEventListener('change', updateClientData);
+// Aggiorna la lista
+$stmt = $pdo->prepare("
+    UPDATE agenda_lists
+    SET
+        title = ?,
+        list_date = ?,
+        technician_id = ?,
+        technician_name = ?
+    WHERE id = ?
+");
 
-// Carica automaticamente i dati del cliente iniziale
-updateClientData();
-</script>
+$stmt->execute([
+    $title !== '' ? $title : null,
+    $listDate,
+    $technician['id'],
+    $technician['name'],
+    $listId
+]);
 
-</body>
-</html>
+header('Location: view.php?id=' . $listId . '&list_updated=1');
+exit;

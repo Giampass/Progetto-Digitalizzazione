@@ -56,7 +56,7 @@ function agendaStatusLabel($status) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Agenda attività | SELCOCOPY</title>
+    <title>Agenda attività | SelcoCOPY</title>
 
     <link rel="stylesheet" href="../../assets/css/style.css">
 </head>
@@ -83,6 +83,12 @@ function agendaStatusLabel($status) {
         </header>
 
         <section class="content">
+
+        <?php if (isset($_GET['list_deleted'])): ?>
+            <div class="alert-success">
+                Lista e attività eliminate correttamente!
+            </div>
+        <?php endif; ?>
 
             <div class="section-header">
                 <div>

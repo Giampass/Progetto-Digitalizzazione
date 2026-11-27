@@ -39,19 +39,6 @@ $stmt->execute([$listId]);
 
 $items = $stmt->fetchAll();
 
-// Statistiche
-$totalItems = count($items);
-$completedItems = 0;
-$pendingItems = 0;
-
-foreach ($items as $item) {
-    if ($item['status'] === 'completed') {
-        $completedItems++;
-    } else {
-        $pendingItems++;
-    }
-}
-
 // Funzioni
 function e($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
@@ -62,15 +49,6 @@ function agendaStatusLabel($status) {
         'planned' => 'Pianificata',
         'completed' => 'Completata',
         'cancelled' => 'Annullata'
-    ];
-
-    return $labels[$status] ?? $status;
-}
-
-function taskStatusLabel($status) {
-    $labels = [
-        'pending' => 'Da effettuare',
-        'completed' => 'Completata'
     ];
 
     return $labels[$status] ?? $status;
@@ -88,7 +66,7 @@ $technician = $agendaList['current_technician']
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Dettaglio lista | SELCOCOPY</title>
+    <title>Dettaglio lista | SelcoCOPY</title>
 
     <link rel="stylesheet" href="../../assets/css/style.css">
 </head>
@@ -119,15 +97,21 @@ $technician = $agendaList['current_technician']
 
         <section class="content">
 
-            <?php if (isset($_GET['deleted'])): ?>
+            <?php if (isset($_GET['list_updated'])): ?>
                 <div class="alert-success">
-                    Attività eliminata correttamente!
+                    Lista modificata correttamente!
                 </div>
             <?php endif; ?>
 
-            <?php if (isset($_GET['updated'])): ?>
+            <?php if (isset($_GET['cancelled'])): ?>
                 <div class="alert-success">
-                    Attività modificata correttamente!
+                    Lista annullata correttamente!
+                </div>
+            <?php endif; ?>
+
+            <?php if (isset($_GET['reactivated'])): ?>
+                <div class="alert-success">
+                    Lista riattivata correttamente!
                 </div>
             <?php endif; ?>
 
@@ -171,47 +155,70 @@ $technician = $agendaList['current_technician']
                         ← Torna alle liste
                     </a>
 
+                    <a href="edit-list.php?id=<?= (int)$agendaList['id'] ?>"
+                       class="btn btn-secondary">
+                        Modifica lista
+                    </a>
+
+                    <a href="pdf.php?id=<?= (int)$agendaList['id'] ?>"
+                       target="_blank"
+                       class="btn btn-primary">
+                        Genera PDF
+                    </a>
+
                     <a href="add-item.php?list_id=<?= (int)$agendaList['id'] ?>"
                        class="btn btn-primary">
                         + Aggiungi attività
                     </a>
 
-                </div>
+                    <?php if ($agendaList['status'] === 'cancelled'): ?>
 
-            </div>
+                        <form action="reactivate-list.php"
+                              method="POST"
+                              onsubmit="return confirm('Vuoi riattivare questa lista?');">
 
-            <!-- Statistiche -->
+                            <input type="hidden"
+                                   name="id"
+                                   value="<?= (int)$agendaList['id'] ?>">
 
-            <div class="agenda-statistics">
+                            <button type="submit" class="btn btn-success">
+                                Riattiva lista
+                            </button>
 
-                <div class="agenda-stat-card">
-                    <span class="agenda-stat-number">
-                        <?= $totalItems ?>
-                    </span>
+                        </form>
 
-                    <span class="agenda-stat-label">
-                        Totale attività
-                    </span>
-                </div>
+                    <?php else: ?>
 
-                <div class="agenda-stat-card">
-                    <span class="agenda-stat-number">
-                        <?= $pendingItems ?>
-                    </span>
+                        <form action="cancel-list.php"
+                              method="POST"
+                              onsubmit="return confirm('Sei sicuro di voler annullare questa lista?');">
 
-                    <span class="agenda-stat-label">
-                        Da effettuare
-                    </span>
-                </div>
+                            <input type="hidden"
+                                   name="id"
+                                   value="<?= (int)$agendaList['id'] ?>">
 
-                <div class="agenda-stat-card">
-                    <span class="agenda-stat-number">
-                        <?= $completedItems ?>
-                    </span>
+                            <button type="submit" class="btn btn-warning">
+                                Annulla lista
+                            </button>
 
-                    <span class="agenda-stat-label">
-                        Completate
-                    </span>
+                        </form>
+
+                    <?php endif; ?>
+
+                    <form action="delete-list.php"
+                          method="POST"
+                          onsubmit="return confirm('ATTENZIONE: la lista e tutte le attività associate verranno eliminate definitivamente. Continuare?');">
+
+                        <input type="hidden"
+                               name="id"
+                               value="<?= (int)$agendaList['id'] ?>">
+
+                        <button type="submit" class="btn btn-danger">
+                            Elimina lista
+                        </button>
+
+                    </form>
+
                 </div>
 
             </div>
@@ -224,7 +231,7 @@ $technician = $agendaList['current_technician']
                     <h2>Attività programmate</h2>
 
                     <p>
-                        <?= $totalItems ?>
+                        <?= count($items) ?>
                         attività presenti nella lista
                     </p>
                 </div>
@@ -260,12 +267,6 @@ $technician = $agendaList['current_technician']
                                                 <?= e($item['printer_brand']) ?>
                                                 <?= e($item['printer_model']) ?>
 
-                                                <?php if (!empty($item['printer_serial'])): ?>
-                                                    <span>
-                                                        (S/N: <?= e($item['printer_serial']) ?>)
-                                                    </span>
-                                                <?php endif; ?>
-
                                             </p>
 
                                         <?php else: ?>
@@ -278,15 +279,11 @@ $technician = $agendaList['current_technician']
 
                                     </div>
 
-                                    <span class="task-status status-task-<?= e($item['status']) ?>">
-                                        <?= e(taskStatusLabel($item['status'])) ?>
-                                    </span>
-
                                 </div>
 
                                 <div class="agenda-item-details">
 
-                                    <?php if (!empty($item['client_address'])): ?>
+                                    <?php if (!empty($item['client_address']) || !empty($item['client_city'])): ?>
 
                                         <div>
                                             <span>📍</span>
@@ -316,72 +313,13 @@ $technician = $agendaList['current_technician']
                                 </div>
 
                                 <div class="agenda-task-description">
-                                    
+
                                     <strong>Intervento da effettuare</strong>
-                                    
+
                                     <p>
                                         <?= nl2br(e($item['task_description'])) ?>
                                     </p>
-                                </div>
 
-
-                                <div class="agenda-item-actions">
-
-
-                                    <?php if ($item['status'] === 'pending'): ?>
-
-                                        <form action="complete-item.php" method="POST">
-
-                                            <input type="hidden" name="id"
-                                                value="<?= (int)$item['id'] ?>">
-
-                                            <input type="hidden" name="list_id"
-                                                value="<?= (int)$agendaList['id'] ?>">
-
-                                            <button type="submit" class="btn btn-success">
-                                                ✓ Completa attività
-                                            </button>
-
-                                        </form>
-
-                                    <?php else: ?>
-
-                                        <form action="reopen-item.php" method="POST">
-
-                                            <input type="hidden" name="id"
-                                                value="<?= (int)$item['id'] ?>">
-
-                                            <input type="hidden" name="list_id"
-                                                value="<?= (int)$agendaList['id'] ?>">
-
-                                            <button type="submit" class="btn btn-warning">
-                                                ↺ Riapri attività
-                                            </button>
-
-                                        </form>
-
-                                    <?php endif; ?>
-                                   
-                                    <a href="edit-item.php?id=<?= (int)$item['id'] ?>"
-                                       class="btn btn-secondary">
-                                        Modifica
-                                    </a>
-
-                                    <form action="delete-item.php" method="POST"
-                                          onsubmit="return confirm('Sei sicuro di voler eliminare questa attività?');">
-
-                                        <input type="hidden" name="id"
-                                               value="<?= (int)$item['id'] ?>">
-                                                                    
-                                        <input type="hidden" name="list_id"
-                                               value="<?= (int)$agendaList['id'] ?>">
-                                                                    
-                                        <button type="submit" class="btn btn-danger">
-                                            Elimina
-                                        </button>
-                                                                    
-                                    </form>
-                                                                    
                                 </div>
 
                             </div>
